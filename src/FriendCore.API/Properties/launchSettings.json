@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json.schemastore.org/launchsettings.json",
+  "profiles": {
+    "http": {
+      "commandName": "Project",
+      "dotnetRunMessages": true,
+      "launchBrowser": false,
+      "applicationUrl": "http://localhost:5024",
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "Storage__Endpoint": "http://localhost:9000",
+        "Storage__Bucket": "friendcore-media",
+        "Storage__AccessKey": "minioadmin",
+        "Storage__SecretKey": "minioadmin",
+        "Storage__EnsureBucketExists": "true",
+        "Storage__PublicBaseUrl": "http://localhost:9000/friendcore-media"
+      }
+    }
+  }
+}

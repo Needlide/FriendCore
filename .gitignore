@@ -136,6 +136,10 @@ project.lock.json
 project.fragment.lock.json
 artifacts/
 **/Properties/launchSettings.json
+# Keep the API's local launch profile in version control: the README's
+# `--launch-profile http` command depends on it, and it carries the dev
+# environment/port that make `dotnet run` bind 5024.
+!src/FriendCore.API/Properties/launchSettings.json
 
 # VS Code
 .vscode/
