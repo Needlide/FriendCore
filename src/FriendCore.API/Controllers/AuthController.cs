@@ -1,3 +1,4 @@
+using ErrorOr;
 using FriendCore.API.Contracts.Auth;
 using FriendCore.API.Extensions;
 using FriendCore.Application.Common.Models;
@@ -13,6 +14,7 @@ using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
+using ErrorOrExtensions = FriendCore.API.Extensions.ErrorOrExtensions;
 
 namespace FriendCore.API.Controllers;
 
@@ -28,7 +30,7 @@ public sealed class AuthController(ISender sender) : ControllerBase
 
     [HttpPost("register")]
     [AllowAnonymous]
-    [ProducesResponseType(typeof(object), StatusCodes.Status201Created)]
+    [ProducesResponseType(typeof(object), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
     [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
@@ -38,7 +40,8 @@ public sealed class AuthController(ISender sender) : ControllerBase
             new RegisterUserCommand(request.Username, request.DisplayName, request.Email, request.Password),
             cancellationToken);
 
-        return Authenticated(result, StatusCodes.Status201Created);
+        // Sending 200 instead of 201 to prevent account enumeration
+        return Authenticated(result);
     }
 
     [HttpPost("login")]
@@ -51,7 +54,7 @@ public sealed class AuthController(ISender sender) : ControllerBase
     public async Task<IActionResult> Login([FromBody] LoginRequest request, CancellationToken cancellationToken)
     {
         var result = await sender.Send(new LoginUserCommand(request.Username, request.Password), cancellationToken);
-        return Authenticated(result, StatusCodes.Status200OK);
+        return Authenticated(result);
     }
 
     [HttpPost("verify-email")]
@@ -64,7 +67,7 @@ public sealed class AuthController(ISender sender) : ControllerBase
         CancellationToken cancellationToken)
     {
         var result = await sender.Send(new VerifyEmailCommand(request.Token), cancellationToken);
-        return Authenticated(result, StatusCodes.Status200OK);
+        return Authenticated(result);
     }
 
     [HttpPost("refresh")]
@@ -155,15 +158,13 @@ public sealed class AuthController(ISender sender) : ControllerBase
 
     // Sets the refresh cookie and returns only the body payload — the raw refresh token never
     // appears in the JSON response.
-    private IActionResult Authenticated(ErrorOr.ErrorOr<AuthTokens> result, int successStatusCode)
+    private IActionResult Authenticated(ErrorOr<AuthTokens> result)
     {
         if (result.IsError)
             return ErrorOrExtensions.FromErrors(result.Errors);
 
         SetRefreshCookie(result.Value.RefreshToken, result.Value.RefreshTokenExpiresAt);
-        return successStatusCode == StatusCodes.Status201Created
-            ? Created(string.Empty, result.Value.Auth)
-            : Ok(result.Value.Auth);
+        return Ok(result.Value.Auth);
     }
 
     private void SetRefreshCookie(string token, DateTimeOffset expiresAt)

@@ -16,6 +16,10 @@ public class RegisterUserCommandHandlerTests
     private readonly IJwtTokenService _jwtTokenService = Substitute.For<IJwtTokenService>();
     private readonly IRefreshTokenService _refreshTokenService = Substitute.For<IRefreshTokenService>();
     private readonly IDateTimeProvider _dateTimeProvider = Substitute.For<IDateTimeProvider>();
+    private readonly IEmailService _emailService = Substitute.For<IEmailService>();
+    private readonly IEmailVerificationTokenHasher _tokenHasher = Substitute.For<IEmailVerificationTokenHasher>();
+    private readonly IOptions<EmailOptions> _emailOptions = Substitute.For<IOptions<EmailOptions>>();
+    private readonly IEmailVerificationTokenRepository _tokenRepository = Substitute.For<IEmailVerificationTokenRepository>();
 
     public RegisterUserCommandHandlerTests()
     {
@@ -29,8 +33,11 @@ public class RegisterUserCommandHandlerTests
         _dateTimeProvider.UtcNow.Returns(new DateTimeOffset(2026, 6, 16, 9, 0, 0, TimeSpan.Zero));
     }
 
-    private RegisterUserCommandHandler CreateHandler() =>
-        new(_repository, _passwordHasher, _emailHashService, _jwtTokenService, _refreshTokenService, _dateTimeProvider);
+    private RegisterUserCommandHandler CreateHandler()
+    {
+        return new(_repository, _passwordHasher, _emailHashService, _dateTimeProvider,
+            _emailService, _tokenHasher, _emailOptions, _tokenRepository);
+    }
 
     [Fact]
     public async Task Handle_ReturnsConflict_WhenEmailAlreadyExists()

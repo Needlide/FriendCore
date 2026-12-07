@@ -44,6 +44,25 @@ internal static class EmailContentBuilder
         return $"{baseUrl}/verify-email?token={Uri.EscapeDataString(rawToken)}";
     }
 
+    public static EmailMessage AlreadyRegistered(string to, string displayName)
+    {
+        return new EmailMessage(
+            to,
+            "FriendCore registration attempt",
+            $"""
+             <p>Hi {Encode(displayName)},</p>
+             <p>Someone recently tried to create a new FriendCore account using this email address. 
+             You already have a FriendCore account, so no changes were made.</p>
+             <p>If this was you, you can simply log in to your existing account. If you don’t recognize this attempt, 
+             you can safely ignore this email.</p>
+             <p>— The FriendCore team</p>
+             """,
+            $"Hi {displayName},\n\nSomeone recently tried to create a new FriendCore account " +
+            $"using this email address. You already have a FriendCore account, so no changes were made." +
+            $"\n\nIf this was you, you can simply log in to your existing account. " +
+            $"If you don't recognize this attempt, you can safely ignore this email.\n\n— The FriendCore team");
+    }
+    
     public static EmailMessage PasswordReset(
         string to,
         string displayName,

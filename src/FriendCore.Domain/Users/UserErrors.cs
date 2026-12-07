@@ -4,9 +4,6 @@ namespace FriendCore.Domain.Users;
 
 public static class UserErrors
 {
-    public static Error EmailAlreadyInUse =>
-        Error.Conflict("User.EmailAlreadyInUse", "An account with this email already exists.");
-
     public static Error UsernameAlreadyInUse =>
         Error.Conflict("User.UsernameAlreadyInUse", "This username is already taken.");
 
