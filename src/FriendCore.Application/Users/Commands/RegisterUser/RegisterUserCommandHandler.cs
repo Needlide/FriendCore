@@ -2,6 +2,7 @@ using ErrorOr;
 using FriendCore.Application.Common.Interfaces;
 using FriendCore.Application.Common.Models;
 using FriendCore.Application.Common.Options;
+using FriendCore.Application.Users.Email;
 using FriendCore.Domain.Users;
 using MediatR;
 using Microsoft.Extensions.Options;
@@ -15,7 +16,8 @@ internal sealed class RegisterUserCommandHandler(
     IJwtTokenService jwtTokenService,
     IRefreshTokenService refreshTokenService,
     IOptions<EmailOptions> emailOptions,
-    IDateTimeProvider dateTimeProvider)
+    IDateTimeProvider dateTimeProvider,
+    IEmailService emailService)
     : IRequestHandler<RegisterUserCommand, ErrorOr<AuthTokens>>
 {
     public async Task<ErrorOr<AuthTokens>> Handle(RegisterUserCommand request, CancellationToken cancellationToken)
@@ -27,7 +29,12 @@ internal sealed class RegisterUserCommandHandler(
         var slug = User.ToUsernameSlug(request.Username);
 
         if (await userRepository.ExistsByEmailHashAsync(emailHash, cancellationToken))
-            return UserErrors.EmailAlreadyInUse;
+        {
+            var existingUser = await userRepository.GetByEmailHashAsync(emailHash, cancellationToken);
+            await emailService.SendAsync(EmailContentBuilder.AlreadyRegistered(email,
+                    existingUser?.DisplayName ?? email), cancellationToken);
+            return new ErrorOr<AuthTokens>();
+        }
 
         if (await userRepository.ExistsByUsernameSlugAsync(slug, cancellationToken))
             return UserErrors.UsernameAlreadyInUse;
