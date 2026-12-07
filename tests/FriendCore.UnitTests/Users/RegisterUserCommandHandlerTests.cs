@@ -16,7 +16,6 @@ public class RegisterUserCommandHandlerTests
     private readonly IJwtTokenService _jwtTokenService = Substitute.For<IJwtTokenService>();
     private readonly IRefreshTokenService _refreshTokenService = Substitute.For<IRefreshTokenService>();
     private readonly IDateTimeProvider _dateTimeProvider = Substitute.For<IDateTimeProvider>();
-    private SeedingOptions _seeding = new();
 
     public RegisterUserCommandHandlerTests()
     {
@@ -31,8 +30,7 @@ public class RegisterUserCommandHandlerTests
     }
 
     private RegisterUserCommandHandler CreateHandler() =>
-        new(_repository, _passwordHasher, _emailHashService, _jwtTokenService, _refreshTokenService,
-            Options.Create(_seeding), _dateTimeProvider);
+        new(_repository, _passwordHasher, _emailHashService, _jwtTokenService, _refreshTokenService, _dateTimeProvider);
 
     [Fact]
     public async Task Handle_ReturnsConflict_WhenEmailAlreadyExists()
@@ -62,23 +60,5 @@ public class RegisterUserCommandHandlerTests
         Assert.False(result.IsError);
         Assert.Equal(UserRole.User, added!.Role);
         Assert.Equal("hash:alice@example.com", added.EmailHash);
-    }
-
-    [Fact]
-    public async Task Handle_GrantsAdmin_WhenEmailIsInBootstrapList()
-    {
-        // §deployment bootstrap: a configured email becomes Admin on registration (case-insensitive).
-        _seeding = new SeedingOptions { AdminEmails = ["Owner@Example.com"] };
-        var handler = CreateHandler();
-        _emailHashService.Hash("owner@example.com").Returns("hash:owner@example.com");
-        User? added = null;
-        await _repository.AddAsync(
-            Arg.Do<User>(u => added = u), Arg.Any<UserPreferences>(), Arg.Any<CancellationToken>());
-
-        var result = await handler.Handle(
-            new RegisterUserCommand("owner", "Owner", "owner@example.com", "password123"), CancellationToken.None);
-
-        Assert.False(result.IsError);
-        Assert.Equal(UserRole.Admin, added!.Role);
     }
 }
