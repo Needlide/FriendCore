@@ -19,14 +19,15 @@ public class UserLoginFlowTests(FriendCoreApiFactory factory) : IClassFixture<Fr
         var username = AuthScenarios.NewUsername();
 
         var registered = await AuthScenarios.Register(client, email, username);
-        var registerBody = await registered.Content.ReadFromJsonAsync<AuthResponse>();
+        Assert.Equal(HttpStatusCode.OK, registered.StatusCode);
+        var userId = await _scenarios.GetUserIdAsync(email);
 
         var login = await AuthScenarios.LoginByUsername(client, username);
         Assert.Equal(HttpStatusCode.OK, login.StatusCode);
 
         var body = await login.Content.ReadFromJsonAsync<AuthResponse>();
         Assert.NotEmpty(body!.AccessToken);
-        Assert.Equal(registerBody!.UserId, body.UserId);
+        Assert.Equal(userId.ToString(), body.UserId);
         Assert.False(body.IsEmailVerified);
     }
 

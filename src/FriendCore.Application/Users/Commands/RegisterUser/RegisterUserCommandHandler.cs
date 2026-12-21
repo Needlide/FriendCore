@@ -1,9 +1,9 @@
 using ErrorOr;
 using FriendCore.Application.Common.Interfaces;
-using FriendCore.Application.Common.Models;
 using FriendCore.Application.Users.Email;
 using FriendCore.Domain.Users;
 using MediatR;
+using Microsoft.Extensions.Logging;
 
 namespace FriendCore.Application.Users.Commands.RegisterUser;
 
@@ -11,30 +11,42 @@ internal sealed class RegisterUserCommandHandler(
     IUserRepository userRepository,
     IPasswordHasher passwordHasher,
     IEmailHashService emailHashService,
-    IJwtTokenService jwtTokenService,
-    IRefreshTokenService refreshTokenService,
     IDateTimeProvider dateTimeProvider,
-    IEmailService emailService)
-    : IRequestHandler<RegisterUserCommand, ErrorOr<AuthTokens>>
+    IEmailService emailService,
+    ILogger<RegisterUserCommandHandler> logger)
+    : IRequestHandler<RegisterUserCommand, ErrorOr<Success>>
 {
-    public async Task<ErrorOr<AuthTokens>> Handle(RegisterUserCommand request, CancellationToken cancellationToken)
+    public async Task<ErrorOr<Success>> Handle(RegisterUserCommand request, CancellationToken cancellationToken)
     {
+        // Check username uniqueness first: the response must not depend on whether the email
+        // exists, even when the request pairs an existing email with a taken username.
+        var slug = User.ToUsernameSlug(request.Username);
+
+        if (await userRepository.ExistsByUsernameSlugAsync(slug, cancellationToken))
+            return UserErrors.UsernameAlreadyInUse;
+
         // The plaintext address lives only in this request: it is hashed for storage and
         // passed transiently for the verification send. Nothing below persists it.
         var email = User.NormalizeEmail(request.Email);
         var emailHash = emailHashService.Hash(email);
-        var slug = User.ToUsernameSlug(request.Username);
 
-        if (await userRepository.ExistsByEmailHashAsync(emailHash, cancellationToken))
+        var existingUser = await userRepository.GetByEmailHashAsync(emailHash, cancellationToken);
+
+        if (existingUser is not null)
         {
-            var existingUser = await userRepository.GetByEmailHashAsync(emailHash, cancellationToken);
-            await emailService.SendAsync(EmailContentBuilder.AlreadyRegistered(email,
-                    existingUser?.DisplayName ?? email), cancellationToken);
-            return new ErrorOr<AuthTokens>();
-        }
+            try
+            {
+                await emailService.SendAsync(
+                    EmailContentBuilder.AlreadyRegistered(email, existingUser.DisplayName),
+                    cancellationToken);
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                logger.LogError(e, "Failed to send already-registered notice to {EmailHash}", emailHash);
+            }
 
-        if (await userRepository.ExistsByUsernameSlugAsync(slug, cancellationToken))
-            return UserErrors.UsernameAlreadyInUse;
+            return Result.Success;
+        }
 
         var now = dateTimeProvider.UtcNow;
         var passwordHash = passwordHasher.Hash(request.Password);
@@ -55,17 +67,6 @@ internal sealed class RegisterUserCommandHandler(
         var preferences = UserPreferences.CreateDefault(user.Id, now);
 
         await userRepository.AddAsync(user, preferences, cancellationToken);
-
-        var token = jwtTokenService.GenerateAccessToken(user);
-        var refresh = await refreshTokenService.IssueAsync(user.Id, cancellationToken);
-
-        var auth = new AuthResponse(
-            token.AccessToken,
-            token.ExpiresAt,
-            user.Id.ToString(),
-            user.Username,
-            user.DisplayName,
-            user.IsVerified);
-        return new AuthTokens(auth, refresh.Token, refresh.ExpiresAt);
+        return Result.Success;
     }
 }
