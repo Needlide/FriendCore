@@ -18,7 +18,7 @@ public class TagModerationFlowTests(FriendCoreApiFactory factory) : IClassFixtur
         var client = factory.CreateClient();
         var token = role is { } r
             ? await _scenarios.RegisterWithRoleAndGetToken(client, email, r)
-            : await AuthScenarios.RegisterAndGetToken(client, email);
+            : await _scenarios.RegisterAndGetToken(client, email);
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
         return client;
     }

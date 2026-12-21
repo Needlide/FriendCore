@@ -30,7 +30,8 @@ public sealed class AuthController(ISender sender) : ControllerBase
 
     [HttpPost("register")]
     [AllowAnonymous]
-    [ProducesResponseType(typeof(object), StatusCodes.Status200OK)]
+    [EnableRateLimiting(RateLimitingExtensions.RegistrationPolicy)]
+    [ProducesResponseType(typeof(RegisterResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
     [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
@@ -41,7 +42,9 @@ public sealed class AuthController(ISender sender) : ControllerBase
             cancellationToken);
 
         // Sending 200 instead of 201 to prevent account enumeration
-        return Authenticated(result);
+        return result.IsError
+            ? ErrorOrExtensions.FromErrors(result.Errors)
+            : Ok(new RegisterResponse("If this email address can be used, we’ve sent you an email with next steps."));
     }
 
     [HttpPost("login")]
