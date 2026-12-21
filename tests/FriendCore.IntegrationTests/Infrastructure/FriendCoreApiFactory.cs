@@ -147,6 +147,7 @@ public class FriendCoreApiFactory : WebApplicationFactory<Program>, IAsyncLifeti
                     options.AddPolicy(RateLimitingExtensions.AuthPolicy, _ => RateLimitPartition.GetNoLimiter("test"));
                     options.AddPolicy(RateLimitingExtensions.ApiPolicy, _ => RateLimitPartition.GetNoLimiter("test"));
                     options.AddPolicy(RateLimitingExtensions.MessagingPolicy, _ => RateLimitPartition.GetNoLimiter("test"));
+                    options.AddPolicy(RateLimitingExtensions.RegistrationPolicy, _ => RateLimitPartition.GetNoLimiter("test"));
                 });
             }
         });
