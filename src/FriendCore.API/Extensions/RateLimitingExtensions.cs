@@ -7,6 +7,7 @@ public static class RateLimitingExtensions
     public const string AuthPolicy = "auth";
     public const string ApiPolicy = "api";
     public const string MessagingPolicy = "messaging";
+    public const string RegistrationPolicy = "registration";
 
     public static IServiceCollection AddApiRateLimiting(this IServiceCollection services)
     {
@@ -59,6 +60,18 @@ public static class RateLimitingExtensions
                         ReplenishmentPeriod = TimeSpan.FromSeconds(5),
                         QueueLimit = 0,
                         AutoReplenishment = true
+                    }));
+
+            options.AddPolicy(RegistrationPolicy, httpContext =>
+                RateLimitPartition.GetFixedWindowLimiter(
+                    GetPartitionKey(httpContext),
+                    _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = 7,
+                        AutoReplenishment = true,
+                        QueueLimit = 0,
+                        Window = TimeSpan.FromMinutes(90),
+                        QueueProcessingOrder = QueueProcessingOrder.OldestFirst
                     }));
         });
 
