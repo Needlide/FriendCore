@@ -1,8 +1,10 @@
 using FriendCore.Application.Common.Interfaces;
+using FriendCore.Application.Common.Options;
 using FriendCore.Application.Users.Commands.RegisterUser;
 using FriendCore.Domain.Users;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 using NSubstitute;
 
 namespace FriendCore.UnitTests.Users;
@@ -10,10 +12,13 @@ namespace FriendCore.UnitTests.Users;
 public class RegisterUserCommandHandlerTests
 {
     private readonly IUserRepository _repository = Substitute.For<IUserRepository>();
+    private readonly IUserNotificationThrottleRepository _throttleRepository =
+        Substitute.For<IUserNotificationThrottleRepository>();
     private readonly IPasswordHasher _passwordHasher = Substitute.For<IPasswordHasher>();
     private readonly IEmailHashService _emailHashService = Substitute.For<IEmailHashService>();
     private readonly IDateTimeProvider _dateTimeProvider = Substitute.For<IDateTimeProvider>();
     private readonly IEmailService _emailService = Substitute.For<IEmailService>();
+    private readonly IOptions<EmailOptions> _emailOptions = Options.Create(new EmailOptions());
     private readonly ILogger<RegisterUserCommandHandler> _logger = NullLogger<RegisterUserCommandHandler>.Instance;
 
     public RegisterUserCommandHandlerTests()
@@ -22,12 +27,27 @@ public class RegisterUserCommandHandlerTests
         // Deterministic stand-in: the real HMAC mapping is covered by HmacEmailHashServiceTests.
         _emailHashService.Hash(Arg.Any<string>()).Returns(call => "hash:" + call.Arg<string>());
         _dateTimeProvider.UtcNow.Returns(new DateTimeOffset(2026, 6, 16, 9, 0, 0, TimeSpan.Zero));
+        _throttleRepository
+            .TryClaimAsync(
+                Arg.Any<Ulid>(),
+                Arg.Any<string>(),
+                Arg.Any<DateTimeOffset>(),
+                Arg.Any<TimeSpan>(),
+                Arg.Any<CancellationToken>())
+            .Returns(true);
     }
 
     private RegisterUserCommandHandler CreateHandler()
     {
         return new RegisterUserCommandHandler(
-            _repository, _passwordHasher, _emailHashService, _dateTimeProvider, _emailService, _logger);
+            _repository,
+            _throttleRepository,
+            _passwordHasher,
+            _emailHashService,
+            _dateTimeProvider,
+            _emailService,
+            _emailOptions,
+            _logger);
     }
 
     [Fact]

@@ -1003,6 +1003,26 @@ namespace FriendCore.Infrastructure.Persistence.Migrations
                     b.ToTable("users", (string)null);
                 });
 
+            modelBuilder.Entity("FriendCore.Domain.Users.UserNotificationThrottle", b =>
+                {
+                    b.Property<string>("UserId")
+                        .HasColumnType("text")
+                        .HasColumnName("user_id");
+
+                    b.Property<string>("Kind")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("kind");
+
+                    b.Property<DateTimeOffset>("LastSentAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_sent_at");
+
+                    b.HasKey("UserId", "Kind");
+
+                    b.ToTable("user_notification_throttles", (string)null);
+                });
+
             modelBuilder.Entity("FriendCore.Domain.Users.UserPreferences", b =>
                 {
                     b.Property<string>("UserId")
@@ -1241,6 +1261,15 @@ namespace FriendCore.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("ProfileTags");
+                });
+
+            modelBuilder.Entity("FriendCore.Domain.Users.UserNotificationThrottle", b =>
+                {
+                    b.HasOne("FriendCore.Domain.Users.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("FriendCore.Domain.Posts.Post", b =>
