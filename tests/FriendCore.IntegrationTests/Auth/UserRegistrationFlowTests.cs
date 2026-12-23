@@ -80,6 +80,47 @@ public class UserRegistrationFlowTests(FriendCoreApiFactory factory) : IClassFix
     }
 
     [Fact]
+    public async Task Register_WithDuplicateEmail_TriggerNoticeThrottling_AndReclaimAfterCooldown()
+    {
+        var start = new DateTimeOffset(2026, 6, 16, 9, 0, 0, TimeSpan.Zero);
+        factory.Clock.Set(start);
+
+        try
+        {
+            var client = factory.CreateClient();
+            var email = AuthScenarios.UniqueEmail();
+            
+            await AuthScenarios.Register(client, email);
+            
+            await AuthScenarios.Register(client, email);
+            
+            await AuthScenarios.Register(client, email);
+
+            Assert.Equal(
+                1,
+                factory.Emails.For(email).Count(m => m.Subject == "FriendCore registration attempt"));
+            
+            factory.Clock.Set(start.AddHours(24).AddMinutes(-1));
+            await AuthScenarios.Register(client, email);
+
+            Assert.Equal(
+                1,
+                factory.Emails.For(email).Count(m => m.Subject == "FriendCore registration attempt"));
+            
+            factory.Clock.Set(start.AddHours(24));
+            await AuthScenarios.Register(client, email);
+
+            Assert.Equal(
+                2,
+                factory.Emails.For(email).Count(m => m.Subject == "FriendCore registration attempt"));
+        }
+        finally
+        {
+            factory.Clock.Reset();
+        }
+    }
+
+    [Fact]
     public async Task Register_WithTakenUsername_ReturnsConflict_RegardlessOfWhetherEmailExists()
     {
         factory.Clock.Reset();

@@ -11,14 +11,17 @@ namespace FriendCore.Application.Users.Commands.RegisterUser;
 
 internal sealed class RegisterUserCommandHandler(
     IUserRepository userRepository,
+    IUserNotificationThrottleRepository throttleRepository,
     IPasswordHasher passwordHasher,
     IEmailHashService emailHashService,
-    IOptions<EmailOptions> emailOptions,
     IDateTimeProvider dateTimeProvider,
     IEmailService emailService,
+    IOptions<EmailOptions> emailOptions,
     ILogger<RegisterUserCommandHandler> logger)
     : IRequestHandler<RegisterUserCommand, ErrorOr<Success>>
 {
+    private const string AlreadyRegisteredNoticeKind = "AlreadyRegistered";
+
     public async Task<ErrorOr<Success>> Handle(RegisterUserCommand request, CancellationToken cancellationToken)
     {
         // Check username uniqueness first: the response must not depend on whether the email
@@ -32,6 +35,8 @@ internal sealed class RegisterUserCommandHandler(
         // passed transiently for the verification send. Nothing below persists it.
         var email = User.NormalizeEmail(request.Email);
         var emailHash = emailHashService.Hash(email);
+        
+        var now = dateTimeProvider.UtcNow;
 
         var existingUser = await userRepository.GetByEmailHashAsync(emailHash, cancellationToken);
 
@@ -39,9 +44,15 @@ internal sealed class RegisterUserCommandHandler(
         {
             try
             {
-                await emailService.SendAsync(
-                    EmailContentBuilder.AlreadyRegistered(email, existingUser.DisplayName),
-                    cancellationToken);
+                var cooldown = TimeSpan.FromHours(emailOptions.Value.AlreadyRegisteredNoticeCooldownHours);
+
+                if (await throttleRepository.TryClaimAsync(
+                        existingUser.Id, AlreadyRegisteredNoticeKind, now, cooldown, cancellationToken))
+                {
+                    await emailService.SendAsync(
+                        EmailContentBuilder.AlreadyRegistered(email, existingUser.DisplayName),
+                        cancellationToken);
+                }
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {
@@ -50,8 +61,7 @@ internal sealed class RegisterUserCommandHandler(
 
             return Result.Success;
         }
-
-        var now = dateTimeProvider.UtcNow;
+        
         var passwordHash = passwordHasher.Hash(request.Password);
 
         var userResult = User.Register(

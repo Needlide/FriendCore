@@ -12,12 +12,14 @@ namespace FriendCore.UnitTests.Users;
 public class RegisterUserCommandHandlerTests
 {
     private readonly IUserRepository _repository = Substitute.For<IUserRepository>();
+    private readonly IUserNotificationThrottleRepository _throttleRepository =
+        Substitute.For<IUserNotificationThrottleRepository>();
     private readonly IPasswordHasher _passwordHasher = Substitute.For<IPasswordHasher>();
     private readonly IEmailHashService _emailHashService = Substitute.For<IEmailHashService>();
     private readonly IDateTimeProvider _dateTimeProvider = Substitute.For<IDateTimeProvider>();
     private readonly IEmailService _emailService = Substitute.For<IEmailService>();
+    private IOptions<EmailOptions> _emailOptions = Options.Create(new EmailOptions());
     private readonly ILogger<RegisterUserCommandHandler> _logger = NullLogger<RegisterUserCommandHandler>.Instance;
-    private EmailOptions _email = new();
 
     public RegisterUserCommandHandlerTests()
     {
@@ -25,13 +27,27 @@ public class RegisterUserCommandHandlerTests
         // Deterministic stand-in: the real HMAC mapping is covered by HmacEmailHashServiceTests.
         _emailHashService.Hash(Arg.Any<string>()).Returns(call => "hash:" + call.Arg<string>());
         _dateTimeProvider.UtcNow.Returns(new DateTimeOffset(2026, 6, 16, 9, 0, 0, TimeSpan.Zero));
+        _throttleRepository
+            .TryClaimAsync(
+                Arg.Any<Ulid>(),
+                Arg.Any<string>(),
+                Arg.Any<DateTimeOffset>(),
+                Arg.Any<TimeSpan>(),
+                Arg.Any<CancellationToken>())
+            .Returns(true);
     }
 
     private RegisterUserCommandHandler CreateHandler()
     {
         return new RegisterUserCommandHandler(
-            _repository, _passwordHasher, _emailHashService, Options.Create(_email),
-            _dateTimeProvider, _emailService, _logger);
+            _repository,
+            _throttleRepository,
+            _passwordHasher,
+            _emailHashService,
+            _dateTimeProvider,
+            _emailService,
+            _emailOptions,
+            _logger);
     }
 
     [Fact]
@@ -71,7 +87,7 @@ public class RegisterUserCommandHandlerTests
     [Fact]
     public async Task Handle_MarksUserVerified_WhenAutoVerifyEnabled()
     {
-        _email = new EmailOptions { AutoVerifyNewUsers = true };
+        _emailOptions = Options.Create(new EmailOptions { AutoVerifyNewUsers = true });
         User? added = null;
         await _repository.AddAsync(
             Arg.Do<User>(u => added = u), Arg.Any<UserPreferences>(), Arg.Any<CancellationToken>());

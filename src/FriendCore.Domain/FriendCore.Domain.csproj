@@ -12,7 +12,6 @@
         <Folder Include="Notifications\"/>
         <Folder Include="Posts\"/>
         <Folder Include="Tags\"/>
-        <Folder Include="Users\"/>
     </ItemGroup>
 
     <ItemGroup>
