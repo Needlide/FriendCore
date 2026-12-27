@@ -31,7 +31,7 @@ two SignalR hubs for push updates, and optionally serves the built Angular SPA.
 | **Realtime** | SignalR — notifications and messaging hubs |
 | **Media** | S3-compatible storage, ImageSharp WebP variants, background processing |
 | **Moderation** | Reports, enforcement ladder, appeals, audit log, admin metrics |
-| **Tests** | 525 unit · 398 integration · 8 architecture (931 total) |
+| **Tests** | 526 unit · 401 integration · 8 architecture (935 total) |
 | **Deployment** | Heroku preview today; Docker/Caddy/systemd files included for self-hosting |
 
 ## Feature map
@@ -96,8 +96,8 @@ dotnet test tests/FriendCore.IntegrationTests   # requires Docker
 
 | Suite | Count | Notes |
 |---|---:|---|
-| Unit | 525 | Handlers, validators, domain rules, services |
-| Integration | 398 | Real PostgreSQL and MinIO via Testcontainers, `WebApplicationFactory`, SignalR client |
+| Unit | 526 | Handlers, validators, domain rules, services |
+| Integration | 401 | Real PostgreSQL and MinIO via Testcontainers, `WebApplicationFactory`, SignalR client |
 | Architecture | 8 | Enforces layer boundaries and naming rules |
 
 CI (`.github/workflows/ci.yml`) runs architecture + unit tests on every push and
