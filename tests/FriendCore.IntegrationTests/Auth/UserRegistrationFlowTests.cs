@@ -25,6 +25,8 @@ public class UserRegistrationFlowTests(FriendCoreApiFactory factory) : IClassFix
         var body = await registered.Content.ReadFromJsonAsync<RegisterResponse>();
         Assert.False(string.IsNullOrWhiteSpace(body!.Message));
 
+        await factory.WaitForEmailsAsync();
+        
         var messages = factory.Emails.For(email).ToList();
         Assert.Equal(1, messages.Count(m => m.Subject == "Welcome to FriendCore"));
         Assert.Equal(1, messages.Count(m => m.Subject == "Verify your FriendCore email"));
@@ -73,6 +75,8 @@ public class UserRegistrationFlowTests(FriendCoreApiFactory factory) : IClassFix
         // AssertUser uses SingleAsync, so this also proves no duplicate account was created.
         await _scenarios.AssertUser(email, _ => { });
 
+        await factory.WaitForEmailsAsync();
+        
         var messages = factory.Emails.For(email).ToList();
         Assert.Equal(1, messages.Count(m => m.Subject == "Welcome to FriendCore"));
         Assert.Equal(1, messages.Count(m => m.Subject == "Verify your FriendCore email"));

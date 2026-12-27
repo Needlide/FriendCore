@@ -15,7 +15,7 @@ internal sealed class RegisterUserCommandHandler(
     IPasswordHasher passwordHasher,
     IEmailHashService emailHashService,
     IDateTimeProvider dateTimeProvider,
-    IEmailService emailService,
+    IEmailQueue emailQueue,
     IOptions<EmailOptions> emailOptions,
     ILogger<RegisterUserCommandHandler> logger)
     : IRequestHandler<RegisterUserCommand, ErrorOr<Success>>
@@ -40,6 +40,8 @@ internal sealed class RegisterUserCommandHandler(
 
         var existingUser = await userRepository.GetByEmailHashAsync(emailHash, cancellationToken);
 
+        var passwordHash = passwordHasher.Hash(request.Password);
+        
         if (existingUser is not null)
         {
             try
@@ -49,7 +51,7 @@ internal sealed class RegisterUserCommandHandler(
                 if (await throttleRepository.TryClaimAsync(
                         existingUser.Id, AlreadyRegisteredNoticeKind, now, cooldown, cancellationToken))
                 {
-                    await emailService.SendAsync(
+                    await emailQueue.EnqueueAsync(
                         EmailContentBuilder.AlreadyRegistered(email, existingUser.DisplayName),
                         cancellationToken);
                 }
@@ -61,8 +63,6 @@ internal sealed class RegisterUserCommandHandler(
 
             return Result.Success;
         }
-        
-        var passwordHash = passwordHasher.Hash(request.Password);
 
         var userResult = User.Register(
             request.Username,

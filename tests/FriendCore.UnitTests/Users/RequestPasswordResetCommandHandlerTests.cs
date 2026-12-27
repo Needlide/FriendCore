@@ -15,7 +15,7 @@ public class RequestPasswordResetCommandHandlerTests
     private readonly IEmailHashService _emailHashService = Substitute.For<IEmailHashService>();
     private readonly IPasswordResetTokenRepository _tokenRepository = Substitute.For<IPasswordResetTokenRepository>();
     private readonly IEmailVerificationTokenHasher _tokenHasher = Substitute.For<IEmailVerificationTokenHasher>();
-    private readonly IEmailService _emailService = Substitute.For<IEmailService>();
+    private readonly IEmailQueue _emailQueue = Substitute.For<IEmailQueue>();
     private readonly IDateTimeProvider _dateTimeProvider = Substitute.For<IDateTimeProvider>();
     private readonly IOptions<EmailOptions> _emailOptions = Options.Create(new EmailOptions());
 
@@ -28,7 +28,7 @@ public class RequestPasswordResetCommandHandlerTests
     }
 
     private RequestPasswordResetCommandHandler CreateHandler() =>
-        new(_userRepository, _emailHashService, _tokenRepository, _tokenHasher, _emailService,
+        new(_userRepository, _emailHashService, _tokenRepository, _tokenHasher, _emailQueue,
             _dateTimeProvider, _emailOptions);
 
     [Fact]
@@ -41,7 +41,7 @@ public class RequestPasswordResetCommandHandlerTests
             new RequestPasswordResetCommand("ghost", "ghost@example.com"), CancellationToken.None);
 
         Assert.False(result.IsError);
-        await _emailService.DidNotReceive().SendAsync(Arg.Any<EmailMessage>(), Arg.Any<CancellationToken>());
+        await _emailQueue.DidNotReceive().EnqueueAsync(Arg.Any<EmailMessage>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -55,7 +55,7 @@ public class RequestPasswordResetCommandHandlerTests
             new RequestPasswordResetCommand(user.Username, "wrong@example.com"), CancellationToken.None);
 
         Assert.False(result.IsError);
-        await _emailService.DidNotReceive().SendAsync(Arg.Any<EmailMessage>(), Arg.Any<CancellationToken>());
+        await _emailQueue.DidNotReceive().EnqueueAsync(Arg.Any<EmailMessage>(), Arg.Any<CancellationToken>());
         await _tokenRepository.DidNotReceiveWithAnyArgs().AddAsync(default!, default);
     }
 
@@ -72,7 +72,7 @@ public class RequestPasswordResetCommandHandlerTests
         await _tokenRepository.Received(1).AddAsync(
             Arg.Is<PasswordResetToken>(t => t.UserId == user.Id && t.TokenHash == "hashed-token"),
             Arg.Any<CancellationToken>());
-        await _emailService.Received(1).SendAsync(
+        await _emailQueue.Received(1).EnqueueAsync(
             Arg.Is<EmailMessage>(m => m.To == "alice@example.com"),
             Arg.Any<CancellationToken>());
     }

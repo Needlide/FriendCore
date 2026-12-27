@@ -36,6 +36,7 @@ public sealed class PasswordResetFlowTests(FriendCoreApiFactory factory) : IClas
         var client = factory.CreateClient();
         var username = AuthScenarios.NewUsername();
         await AuthScenarios.Register(client, AuthScenarios.UniqueEmail(), username);
+        await factory.WaitForEmailsAsync();
         var otherEmail = AuthScenarios.UniqueEmail();
 
         var response = await client.PostAsJsonAsync(
@@ -59,6 +60,7 @@ public sealed class PasswordResetFlowTests(FriendCoreApiFactory factory) : IClas
             "/api/v1/auth/forgot-password",
             new { username, email });
         Assert.Equal(HttpStatusCode.NoContent, forgot.StatusCode);
+        await factory.WaitForEmailsAsync();
 
         var token = ExtractResetToken(email);
 

@@ -14,7 +14,7 @@ public class UserRegisteredEventHandlerTests
     private static readonly DateTimeOffset Now = new(2026, 6, 1, 12, 0, 0, TimeSpan.Zero);
     private readonly IDateTimeProvider _dateTimeProvider = Substitute.For<IDateTimeProvider>();
     private readonly IOptions<EmailOptions> _emailOptions = Options.Create(new EmailOptions());
-    private readonly IEmailService _emailService = Substitute.For<IEmailService>();
+    private readonly IEmailQueue _emailQueue = Substitute.For<IEmailQueue>();
     private readonly NullLogger<UserRegisteredEventHandler> _logger = NullLogger<UserRegisteredEventHandler>.Instance;
     private readonly IEmailVerificationTokenHasher _tokenHasher = Substitute.For<IEmailVerificationTokenHasher>();
 
@@ -30,7 +30,7 @@ public class UserRegisteredEventHandlerTests
 
     private UserRegisteredEventHandler CreateHandler()
     {
-        return new UserRegisteredEventHandler(_tokenRepository, _tokenHasher, _emailService, _dateTimeProvider,
+        return new UserRegisteredEventHandler(_tokenRepository, _tokenHasher, _emailQueue, _dateTimeProvider,
             _emailOptions, _logger);
     }
 
@@ -51,11 +51,11 @@ public class UserRegisteredEventHandlerTests
         await _tokenRepository.Received(1).AddAsync(
             Arg.Is<EmailVerificationToken>(t => t.UserId == notification.UserId && t.TokenHash == "hashed-token"),
             Arg.Any<CancellationToken>());
-        await _emailService.Received(2).SendAsync(Arg.Any<EmailMessage>(), Arg.Any<CancellationToken>());
-        await _emailService.Received(1).SendAsync(
+        await _emailQueue.Received(2).EnqueueAsync(Arg.Any<EmailMessage>(), Arg.Any<CancellationToken>());
+        await _emailQueue.Received(1).EnqueueAsync(
             Arg.Is<EmailMessage>(m => m.Subject == "Welcome to FriendCore"),
             Arg.Any<CancellationToken>());
-        await _emailService.Received(1).SendAsync(
+        await _emailQueue.Received(1).EnqueueAsync(
             Arg.Is<EmailMessage>(m => m.Subject == "Verify your FriendCore email"),
             Arg.Any<CancellationToken>());
     }
@@ -63,8 +63,8 @@ public class UserRegisteredEventHandlerTests
     [Fact]
     public async Task Handle_DoesNotThrow_WhenEmailServiceFails()
     {
-        _emailService
-            .SendAsync(Arg.Any<EmailMessage>(), Arg.Any<CancellationToken>())
+        _emailQueue
+            .EnqueueAsync(Arg.Any<EmailMessage>(), Arg.Any<CancellationToken>())
             .Returns<Task>(_ => throw new InvalidOperationException("smtp down"));
 
         var exception = await Record.ExceptionAsync(() =>

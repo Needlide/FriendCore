@@ -14,7 +14,7 @@ public class ResendVerificationEmailCommandHandlerTests
     private readonly ICurrentUserService _currentUserService = Substitute.For<ICurrentUserService>();
     private readonly IDateTimeProvider _dateTimeProvider = Substitute.For<IDateTimeProvider>();
     private readonly IOptions<EmailOptions> _emailOptions = Options.Create(new EmailOptions());
-    private readonly IEmailService _emailService = Substitute.For<IEmailService>();
+    private readonly IEmailQueue _emailQueue = Substitute.For<IEmailQueue>();
     private readonly IEmailHashService _emailHashService = Substitute.For<IEmailHashService>();
     private readonly IEmailVerificationTokenHasher _tokenHasher = Substitute.For<IEmailVerificationTokenHasher>();
 
@@ -40,7 +40,7 @@ public class ResendVerificationEmailCommandHandlerTests
             _emailHashService,
             _tokenRepository,
             _tokenHasher,
-            _emailService,
+            _emailQueue,
             _dateTimeProvider,
             _emailOptions);
     }
@@ -55,7 +55,7 @@ public class ResendVerificationEmailCommandHandlerTests
 
         Assert.True(result.IsError);
         Assert.Equal("User.Unauthorized", result.FirstError.Code);
-        await _emailService.DidNotReceive().SendAsync(Arg.Any<EmailMessage>(), Arg.Any<CancellationToken>());
+        await _emailQueue.DidNotReceive().EnqueueAsync(Arg.Any<EmailMessage>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -84,7 +84,7 @@ public class ResendVerificationEmailCommandHandlerTests
 
         Assert.True(result.IsError);
         Assert.Equal(UserErrors.EmailAlreadyVerified.Code, result.FirstError.Code);
-        await _emailService.DidNotReceive().SendAsync(Arg.Any<EmailMessage>(), Arg.Any<CancellationToken>());
+        await _emailQueue.DidNotReceive().EnqueueAsync(Arg.Any<EmailMessage>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -100,7 +100,7 @@ public class ResendVerificationEmailCommandHandlerTests
             new ResendVerificationEmailCommand("wrong@example.com"), CancellationToken.None);
 
         Assert.False(result.IsError);
-        await _emailService.DidNotReceive().SendAsync(Arg.Any<EmailMessage>(), Arg.Any<CancellationToken>());
+        await _emailQueue.DidNotReceive().EnqueueAsync(Arg.Any<EmailMessage>(), Arg.Any<CancellationToken>());
         await _tokenRepository.DidNotReceiveWithAnyArgs().AddAsync(default!, default);
     }
 
@@ -119,7 +119,7 @@ public class ResendVerificationEmailCommandHandlerTests
         await _tokenRepository.Received(1).AddAsync(
             Arg.Is<EmailVerificationToken>(t => t.UserId == user.Id && t.TokenHash == "hashed-token"),
             Arg.Any<CancellationToken>());
-        await _emailService.Received(1).SendAsync(
+        await _emailQueue.Received(1).EnqueueAsync(
             Arg.Is<EmailMessage>(m => m.To == "alice@example.com"),
             Arg.Any<CancellationToken>());
     }

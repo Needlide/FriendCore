@@ -17,7 +17,7 @@ public class RegisterUserCommandHandlerTests
     private readonly IPasswordHasher _passwordHasher = Substitute.For<IPasswordHasher>();
     private readonly IEmailHashService _emailHashService = Substitute.For<IEmailHashService>();
     private readonly IDateTimeProvider _dateTimeProvider = Substitute.For<IDateTimeProvider>();
-    private readonly IEmailService _emailService = Substitute.For<IEmailService>();
+    private readonly IEmailQueue _emailQueue = Substitute.For<IEmailQueue>();
     private IOptions<EmailOptions> _emailOptions = Options.Create(new EmailOptions());
     private readonly ILogger<RegisterUserCommandHandler> _logger = NullLogger<RegisterUserCommandHandler>.Instance;
 
@@ -45,7 +45,7 @@ public class RegisterUserCommandHandlerTests
             _passwordHasher,
             _emailHashService,
             _dateTimeProvider,
-            _emailService,
+            _emailQueue,
             _emailOptions,
             _logger);
     }
@@ -117,7 +117,7 @@ public class RegisterUserCommandHandlerTests
         Assert.False(result.IsError);
         await _repository.DidNotReceiveWithAnyArgs()
             .AddAsync(default!, default!, default);
-        await _emailService.Received(1).SendAsync(
+        await _emailQueue.Received(1).EnqueueAsync(
             Arg.Is<EmailMessage>(m =>
                 m.To == "taken@example.com" &&
                 m.Subject == "FriendCore registration attempt" &&
@@ -135,8 +135,8 @@ public class RegisterUserCommandHandlerTests
 
         _repository.GetByEmailHashAsync("hash:taken@example.com", Arg.Any<CancellationToken>())
             .Returns(existing);
-        _emailService
-            .SendAsync(Arg.Any<EmailMessage>(), Arg.Any<CancellationToken>())
+        _emailQueue
+            .EnqueueAsync(Arg.Any<EmailMessage>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromException(new InvalidOperationException("email provider down")));
 
         var result = await CreateHandler().Handle(

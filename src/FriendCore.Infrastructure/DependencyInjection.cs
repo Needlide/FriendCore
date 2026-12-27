@@ -62,6 +62,10 @@ public static class DependencyInjection
         services.AddScoped<IMediaRepository, MediaRepository>();
         services.AddHostedService<TagMaintenanceService>();
 
+        services.AddSingleton<EmailProcessingQueue>();
+        services.AddSingleton<IEmailQueue>(sp => sp.GetRequiredService<EmailProcessingQueue>());
+        services.AddHostedService<EmailDeliveryService>();
+        
         // One concrete queue instance behind two faces: producers see IMediaProcessingQueue, the
         // consumer service reads the channel directly.
         services.AddSingleton<MediaProcessingQueue>();
