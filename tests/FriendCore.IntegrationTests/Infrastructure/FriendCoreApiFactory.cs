@@ -3,6 +3,7 @@ using System.Threading.RateLimiting;
 using FriendCore.API.Extensions;
 using FriendCore.Application.Common.Interfaces;
 using FriendCore.Infrastructure.Caching;
+using FriendCore.Infrastructure.Email;
 using FriendCore.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -147,9 +148,16 @@ public class FriendCoreApiFactory : WebApplicationFactory<Program>, IAsyncLifeti
                     options.AddPolicy(RateLimitingExtensions.AuthPolicy, _ => RateLimitPartition.GetNoLimiter("test"));
                     options.AddPolicy(RateLimitingExtensions.ApiPolicy, _ => RateLimitPartition.GetNoLimiter("test"));
                     options.AddPolicy(RateLimitingExtensions.MessagingPolicy, _ => RateLimitPartition.GetNoLimiter("test"));
+                    options.AddPolicy(RateLimitingExtensions.RegistrationPolicy, _ => RateLimitPartition.GetNoLimiter("test"));
                 });
             }
         });
+    }
+    
+    public async Task WaitForEmailsAsync()
+    {
+        var queue = Services.GetRequiredService<EmailProcessingQueue>();
+        await queue.WaitForIdleAsync().WaitAsync(TimeSpan.FromSeconds(10));
     }
 
     // Stamps a loopback remote IP on every request, standing in for what Kestrel provides in

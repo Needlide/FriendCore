@@ -14,7 +14,7 @@ internal sealed class ResendVerificationEmailCommandHandler(
     IEmailHashService emailHashService,
     IEmailVerificationTokenRepository tokenRepository,
     IEmailVerificationTokenHasher tokenHasher,
-    IEmailService emailService,
+    IEmailQueue emailQueue,
     IDateTimeProvider dateTimeProvider,
     IOptions<EmailOptions> emailOptions)
     : IRequestHandler<ResendVerificationEmailCommand, ErrorOr<Success>>
@@ -56,7 +56,7 @@ internal sealed class ResendVerificationEmailCommandHandler(
         await tokenRepository.AddAsync(verificationToken, cancellationToken);
 
         var verificationUrl = EmailContentBuilder.BuildVerificationUrl(options, rawToken);
-        await emailService.SendAsync(
+        await emailQueue.EnqueueAsync(
             EmailContentBuilder.Verification(email, user.DisplayName, verificationUrl, options),
             cancellationToken);
 

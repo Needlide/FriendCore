@@ -19,6 +19,11 @@ public sealed class EmailOptions
     public int VerificationTokenExpirationHours { get; init; } = 24;
 
     /// <summary>
+    ///     Minimum time between "already registered" notices sent to the same address.
+    /// </summary>
+    public int AlreadyRegisteredNoticeCooldownHours { get; init; } = 24;
+
+    /// <summary>
     ///     Base URL for password-reset links. The handler appends /reset-password?token=...
     /// </summary>
     public string ResetBaseUrl { get; init; } = "http://localhost:3000";

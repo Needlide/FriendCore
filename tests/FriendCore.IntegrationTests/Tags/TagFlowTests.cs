@@ -15,7 +15,7 @@ public class TagFlowTests(FriendCoreApiFactory factory) : IClassFixture<FriendCo
     {
         factory.Clock.Reset();
         var client = factory.CreateClient();
-        var token = await AuthScenarios.RegisterAndGetToken(client, email);
+        var token = await _scenarios.RegisterAndGetToken(client, email);
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
         return client;
     }

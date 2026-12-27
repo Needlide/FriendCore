@@ -23,18 +23,17 @@ public sealed class EmailVerificationFlowTests(FriendCoreApiFactory factory) : I
         var email = AuthScenarios.UniqueEmail();
 
         var registered = await AuthScenarios.Register(client, email);
-        Assert.Equal(HttpStatusCode.Created, registered.StatusCode);
-        var registerBody = await registered.Content.ReadFromJsonAsync<AuthResponse>();
-        Assert.False(registerBody!.IsEmailVerified);
+        Assert.Equal(HttpStatusCode.OK, registered.StatusCode);
+        await factory.WaitForEmailsAsync();
 
         var token = ExtractVerificationToken(email);
+        var authScenarios = new AuthScenarios(factory);
+        await authScenarios.AssertUser(email, user => Assert.False(user.IsVerified));
 
         var verify = await client.PostAsJsonAsync("/api/v1/auth/verify-email", new { token });
         Assert.Equal(HttpStatusCode.OK, verify.StatusCode);
         var verifyBody = await verify.Content.ReadFromJsonAsync<AuthResponse>();
         Assert.True(verifyBody!.IsEmailVerified);
-
-        var authScenarios = new AuthScenarios(factory);
 
         await authScenarios.AssertUser(email, user => { Assert.True(user.IsVerified); });
         await AssertTokens(email, tokens =>
@@ -52,6 +51,7 @@ public sealed class EmailVerificationFlowTests(FriendCoreApiFactory factory) : I
         var email = AuthScenarios.UniqueEmail();
 
         await AuthScenarios.Register(client, email);
+        await factory.WaitForEmailsAsync();
         var token = ExtractVerificationToken(email);
 
         var first = await client.PostAsJsonAsync("/api/v1/auth/verify-email", new { token });
@@ -83,6 +83,7 @@ public sealed class EmailVerificationFlowTests(FriendCoreApiFactory factory) : I
         var email = AuthScenarios.UniqueEmail();
 
         await AuthScenarios.Register(client, email);
+        await factory.WaitForEmailsAsync();
         var token = ExtractVerificationToken(email);
 
         // Token validity is 24h; jump past it.
@@ -105,12 +106,16 @@ public sealed class EmailVerificationFlowTests(FriendCoreApiFactory factory) : I
         var email = AuthScenarios.UniqueEmail();
 
         var registered = await AuthScenarios.Register(client, email);
-        var registerBody = await registered.Content.ReadFromJsonAsync<AuthResponse>();
+        Assert.Equal(HttpStatusCode.OK, registered.StatusCode);
+
+        var authScenarios = new AuthScenarios(factory);
+        var accessToken = await authScenarios.LoginAndGetTokenAsync(client, email);
         client.DefaultRequestHeaders.Authorization =
-            new AuthenticationHeaderValue("Bearer", registerBody!.AccessToken);
+            new AuthenticationHeaderValue("Bearer", accessToken);
 
         var resend = await client.PostAsJsonAsync("/api/v1/auth/resend-verification", new { email });
         Assert.Equal(HttpStatusCode.NoContent, resend.StatusCode);
+        await factory.WaitForEmailsAsync();
 
         await AssertTokens(email, tokens =>
         {

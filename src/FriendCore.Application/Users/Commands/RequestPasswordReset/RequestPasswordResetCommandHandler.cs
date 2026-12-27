@@ -13,7 +13,7 @@ internal sealed class RequestPasswordResetCommandHandler(
     IEmailHashService emailHashService,
     IPasswordResetTokenRepository tokenRepository,
     IEmailVerificationTokenHasher tokenHasher,
-    IEmailService emailService,
+    IEmailQueue emailQueue,
     IDateTimeProvider dateTimeProvider,
     IOptions<EmailOptions> emailOptions)
     : IRequestHandler<RequestPasswordResetCommand, ErrorOr<Success>>
@@ -47,7 +47,7 @@ internal sealed class RequestPasswordResetCommandHandler(
             await tokenRepository.AddAsync(resetToken, cancellationToken);
 
             var resetUrl = EmailContentBuilder.BuildResetUrl(options, rawToken);
-            await emailService.SendAsync(
+            await emailQueue.EnqueueAsync(
                 EmailContentBuilder.PasswordReset(email, user.DisplayName, resetUrl, options),
                 cancellationToken);
         }

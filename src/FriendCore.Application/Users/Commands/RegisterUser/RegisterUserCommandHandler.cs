@@ -1,39 +1,68 @@
 using ErrorOr;
 using FriendCore.Application.Common.Interfaces;
-using FriendCore.Application.Common.Models;
 using FriendCore.Application.Common.Options;
+using FriendCore.Application.Users.Email;
 using FriendCore.Domain.Users;
 using MediatR;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace FriendCore.Application.Users.Commands.RegisterUser;
 
 internal sealed class RegisterUserCommandHandler(
     IUserRepository userRepository,
+    IUserNotificationThrottleRepository throttleRepository,
     IPasswordHasher passwordHasher,
     IEmailHashService emailHashService,
-    IJwtTokenService jwtTokenService,
-    IRefreshTokenService refreshTokenService,
+    IDateTimeProvider dateTimeProvider,
+    IEmailQueue emailQueue,
     IOptions<EmailOptions> emailOptions,
-    IDateTimeProvider dateTimeProvider)
-    : IRequestHandler<RegisterUserCommand, ErrorOr<AuthTokens>>
+    ILogger<RegisterUserCommandHandler> logger)
+    : IRequestHandler<RegisterUserCommand, ErrorOr<Success>>
 {
-    public async Task<ErrorOr<AuthTokens>> Handle(RegisterUserCommand request, CancellationToken cancellationToken)
-    {
-        // The plaintext address lives only in this request: it is hashed for storage and
-        // passed transiently for the verification send. Nothing below persists it.
-        var email = User.NormalizeEmail(request.Email);
-        var emailHash = emailHashService.Hash(email);
-        var slug = User.ToUsernameSlug(request.Username);
+    private const string AlreadyRegisteredNoticeKind = "AlreadyRegistered";
 
-        if (await userRepository.ExistsByEmailHashAsync(emailHash, cancellationToken))
-            return UserErrors.EmailAlreadyInUse;
+    public async Task<ErrorOr<Success>> Handle(RegisterUserCommand request, CancellationToken cancellationToken)
+    {
+        // Check username uniqueness first: the response must not depend on whether the email
+        // exists, even when the request pairs an existing email with a taken username.
+        var slug = User.ToUsernameSlug(request.Username);
 
         if (await userRepository.ExistsByUsernameSlugAsync(slug, cancellationToken))
             return UserErrors.UsernameAlreadyInUse;
 
+        // The plaintext address lives only in this request: it is hashed for storage and
+        // passed transiently for the verification send. Nothing below persists it.
+        var email = User.NormalizeEmail(request.Email);
+        var emailHash = emailHashService.Hash(email);
+        
         var now = dateTimeProvider.UtcNow;
+
+        var existingUser = await userRepository.GetByEmailHashAsync(emailHash, cancellationToken);
+
         var passwordHash = passwordHasher.Hash(request.Password);
+        
+        if (existingUser is not null)
+        {
+            try
+            {
+                var cooldown = TimeSpan.FromHours(emailOptions.Value.AlreadyRegisteredNoticeCooldownHours);
+
+                if (await throttleRepository.TryClaimAsync(
+                        existingUser.Id, AlreadyRegisteredNoticeKind, now, cooldown, cancellationToken))
+                {
+                    await emailQueue.EnqueueAsync(
+                        EmailContentBuilder.AlreadyRegistered(email, existingUser.DisplayName),
+                        cancellationToken);
+                }
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                logger.LogError(e, "Failed to send already-registered notice to {EmailHash}", emailHash);
+            }
+
+            return Result.Success;
+        }
 
         var userResult = User.Register(
             request.Username,
@@ -56,17 +85,6 @@ internal sealed class RegisterUserCommandHandler(
         var preferences = UserPreferences.CreateDefault(user.Id, now);
 
         await userRepository.AddAsync(user, preferences, cancellationToken);
-
-        var token = jwtTokenService.GenerateAccessToken(user);
-        var refresh = await refreshTokenService.IssueAsync(user.Id, cancellationToken);
-
-        var auth = new AuthResponse(
-            token.AccessToken,
-            token.ExpiresAt,
-            user.Id.ToString(),
-            user.Username,
-            user.DisplayName,
-            user.IsVerified);
-        return new AuthTokens(auth, refresh.Token, refresh.ExpiresAt);
+        return Result.Success;
     }
 }

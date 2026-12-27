@@ -1,3 +1,4 @@
+using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
@@ -72,10 +73,20 @@ public class AuthScenarios(FriendCoreApiFactory factory)
         return await client.PostAsJsonAsync("/api/v1/auth/login", new { username = user.Username, password });
     }
 
-    public static async Task<string> RegisterAndGetToken(HttpClient client, string email)
+    public async Task<string> RegisterAndGetToken(HttpClient client, string email)
     {
         var registered = await Register(client, email);
-        var body = await registered.Content.ReadFromJsonAsync<AuthResponse>();
+        Assert.Equal(HttpStatusCode.OK, registered.StatusCode);
+
+        // Registration no longer signs the user in; log in to obtain an access token.
+        return await LoginAndGetTokenAsync(client, email);
+    }
+
+    public async Task<string> LoginAndGetTokenAsync(HttpClient client, string email)
+    {
+        var login = await LoginAsync(client, email);
+        Assert.Equal(HttpStatusCode.OK, login.StatusCode);
+        var body = await login.Content.ReadFromJsonAsync<AuthResponse>();
         return body!.AccessToken;
     }
 

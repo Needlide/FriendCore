@@ -12,7 +12,7 @@ namespace FriendCore.Application.Users.EventHandlers;
 internal sealed class UserRegisteredEventHandler(
     IEmailVerificationTokenRepository tokenRepository,
     IEmailVerificationTokenHasher tokenHasher,
-    IEmailService emailService,
+    IEmailQueue emailQueue,
     IDateTimeProvider dateTimeProvider,
     IOptions<EmailOptions> emailOptions,
     ILogger<UserRegisteredEventHandler> logger) : INotificationHandler<UserRegisteredEvent>
@@ -48,12 +48,12 @@ internal sealed class UserRegisteredEventHandler(
             await tokenRepository.AddAsync(verificationToken, cancellationToken);
 
             var verificationUrl = EmailContentBuilder.BuildVerificationUrl(options, rawToken);
-
-            await emailService.SendAsync(
+            
+            await emailQueue.EnqueueAsync(
                 EmailContentBuilder.Welcome(notification.ContactEmail, notification.DisplayName, options),
                 cancellationToken);
 
-            await emailService.SendAsync(
+            await emailQueue.EnqueueAsync(
                 EmailContentBuilder.Verification(
                     notification.ContactEmail,
                     notification.DisplayName,
