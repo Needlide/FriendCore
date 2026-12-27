@@ -31,7 +31,7 @@ two SignalR hubs for push updates, and optionally serves the built Angular SPA.
 | **Realtime** | SignalR — notifications and messaging hubs |
 | **Media** | S3-compatible storage, ImageSharp WebP variants, background processing |
 | **Moderation** | Reports, enforcement ladder, appeals, audit log, admin metrics |
-| **Tests** | 522 unit · 363 integration · 8 architecture (893 total) |
+| **Tests** | 525 unit · 398 integration · 8 architecture (931 total) |
 | **Deployment** | Heroku preview today; Docker/Caddy/systemd files included for self-hosting |
 
 ## Feature map
@@ -96,8 +96,8 @@ dotnet test tests/FriendCore.IntegrationTests   # requires Docker
 
 | Suite | Count | Notes |
 |---|---:|---|
-| Unit | 522 | Handlers, validators, domain rules, services |
-| Integration | 363 | Real PostgreSQL and MinIO via Testcontainers, `WebApplicationFactory`, SignalR client |
+| Unit | 525 | Handlers, validators, domain rules, services |
+| Integration | 398 | Real PostgreSQL and MinIO via Testcontainers, `WebApplicationFactory`, SignalR client |
 | Architecture | 8 | Enforces layer boundaries and naming rules |
 
 CI (`.github/workflows/ci.yml`) runs architecture + unit tests on every push and
@@ -176,13 +176,34 @@ template for a conventional Linux host; the API can serve the built SPA from
 `Spa:Path`, which keeps client and API on one origin and avoids cross-site
 cookie problems.
 
+### Operational recovery notes
+
+- **Keep more than one admin on a long-lived instance.** Moderation is
+  role-gated and there is no UI that grants roles, so losing the only `Admin`
+  account leaves no in-app recovery path. Promote a replacement with SQL before
+  that happens (or right after, if you still have database access):
+
+  ```sql
+  UPDATE users SET role = 'Admin' WHERE username = 'someone';
+  ```
+
+  Prefer a second admin account from the start on anything that will outlive a
+  demo.
+- **Migrations do not run automatically outside Development.** A deploy that
+  adds a migration needs an explicit one-off
+  `dotnet ef database update --startup-project src/FriendCore.API` (the preview
+  uses `--migrate`) before code depends on the new column. The closed beta hit
+  the stale-schema version of this twice; treat the migration step as part of
+  the deploy checklist, not as something startup will fix.
+
 ## Scope and intentional gaps
 
 Built and tested: everything in the feature map above. Deferred by design:
 blogging, custom profile CSS and pages, end-to-end encrypted DMs, creator
-monetisation, theme marketplace, global user search, and the separate mobile app.
-Post and comment editing are also not implemented; deletion is a soft delete, and
-media objects are retained after soft deletion.
+monetisation, theme marketplace, and the separate mobile app. Post and comment
+editing, global user search, account deletion, and English/Ukrainian runtime
+language switching are implemented; deletion is a soft delete, and media objects
+are retained after soft deletion.
 
 These are scope decisions for this milestone rather than accidental omissions.
 The web client's README links to the same feature map and scope note.

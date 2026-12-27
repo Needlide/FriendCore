@@ -1,6 +1,8 @@
 using System.Net;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using FriendCore.Application.Common.Models;
+using FriendCore.Domain.Users;
 using FriendCore.IntegrationTests.Infrastructure;
 
 namespace FriendCore.IntegrationTests.Notifications;
@@ -11,8 +13,20 @@ namespace FriendCore.IntegrationTests.Notifications;
 /// </summary>
 public class NotificationFlowTests(FriendCoreApiFactory factory) : IClassFixture<FriendCoreApiFactory>
 {
+    private readonly AuthScenarios _scenarios = new(factory);
+
     private Task<(HttpClient Client, string Username)> RegisterClient() =>
         new AuthScenarios(factory).RegisterVerifiedClientAsync();
+
+    private async Task<HttpClient> ModeratorClient()
+    {
+        factory.Clock.Reset();
+        var client = factory.CreateClient();
+        var token = await _scenarios.RegisterWithRoleAndGetToken(
+            client, AuthScenarios.UniqueEmail(), UserRole.Moderator);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        return client;
+    }
 
     private static async Task<string> CreatePost(HttpClient client, string content)
     {
@@ -168,6 +182,79 @@ public class NotificationFlowTests(FriendCoreApiFactory factory) : IClassFixture
     }
 
     [Fact]
+    public async Task SingleNotification_CanBeMarkedRead_WithoutMarkingTheRest()
+    {
+        var (alice, _) = await RegisterClient();
+        var (bob, bobName) = await RegisterClient();
+        var (cara, _) = await RegisterClient();
+
+        await alice.PostAsync($"/api/v1/users/{bobName}/follow", content: null);
+        await cara.PostAsync($"/api/v1/users/{bobName}/follow", content: null);
+        var notifications = (await GetNotifications(bob)).Notifications;
+        Assert.Equal(2, notifications.Count);
+        Assert.Equal(2, await GetUnreadCount(bob));
+
+        var read = await bob.PostAsync($"/api/v1/notifications/{notifications[0].Id}/read", content: null);
+        Assert.Equal(HttpStatusCode.OK, read.StatusCode);
+        var count = await read.Content.ReadFromJsonAsync<UnreadCountResponse>();
+        Assert.Equal(1, count!.Count);
+
+        // Only the targeted row changed; the badge follows the server's authoritative count.
+        var after = (await GetNotifications(bob)).Notifications;
+        Assert.True(after.Single(n => n.Id == notifications[0].Id).IsRead);
+        Assert.False(after.Single(n => n.Id == notifications[1].Id).IsRead);
+        Assert.Equal(1, await GetUnreadCount(bob));
+
+        // Idempotent: reading it again is still a 200 with an unchanged count.
+        var again = await bob.PostAsync($"/api/v1/notifications/{notifications[0].Id}/read", content: null);
+        Assert.Equal(HttpStatusCode.OK, again.StatusCode);
+        var againCount = await again.Content.ReadFromJsonAsync<UnreadCountResponse>();
+        Assert.Equal(1, againCount!.Count);
+    }
+
+    [Fact]
+    public async Task SingleNotification_CanBeDeleted_AndUnreadCountDrops()
+    {
+        var (alice, _) = await RegisterClient();
+        var (bob, bobName) = await RegisterClient();
+        await alice.PostAsync($"/api/v1/users/{bobName}/follow", content: null);
+        var notification = Assert.Single((await GetNotifications(bob)).Notifications);
+        Assert.Equal(1, await GetUnreadCount(bob));
+
+        var delete = await bob.DeleteAsync($"/api/v1/notifications/{notification.Id}");
+        Assert.Equal(HttpStatusCode.OK, delete.StatusCode);
+        var count = await delete.Content.ReadFromJsonAsync<UnreadCountResponse>();
+        Assert.Equal(0, count!.Count);
+
+        Assert.Empty((await GetNotifications(bob)).Notifications);
+        Assert.Equal(0, await GetUnreadCount(bob));
+
+        // Deleting the same row again is a 404, not a second success.
+        var again = await bob.DeleteAsync($"/api/v1/notifications/{notification.Id}");
+        Assert.Equal(HttpStatusCode.NotFound, again.StatusCode);
+    }
+
+    [Fact]
+    public async Task SingleNotification_Actions_AreScopedToTheRecipient()
+    {
+        var (alice, _) = await RegisterClient();
+        var (bob, bobName) = await RegisterClient();
+        await alice.PostAsync($"/api/v1/users/{bobName}/follow", content: null);
+        var notification = Assert.Single((await GetNotifications(bob)).Notifications);
+
+        // Alice cannot read or delete Bob's notification; both look like missing rows.
+        var read = await alice.PostAsync($"/api/v1/notifications/{notification.Id}/read", content: null);
+        Assert.Equal(HttpStatusCode.NotFound, read.StatusCode);
+        var delete = await alice.DeleteAsync($"/api/v1/notifications/{notification.Id}");
+        Assert.Equal(HttpStatusCode.NotFound, delete.StatusCode);
+
+        // Bob's row is untouched.
+        var stillUnread = Assert.Single((await GetNotifications(bob)).Notifications);
+        Assert.False(stillUnread.IsRead);
+        Assert.Equal(1, await GetUnreadCount(bob));
+    }
+
+    [Fact]
     public async Task Snooze_SuppressesEverything_ThenResumes()
     {
         var (alice, aliceName) = await RegisterClient();
@@ -197,6 +284,34 @@ public class NotificationFlowTests(FriendCoreApiFactory factory) : IClassFixture
         await cara.PostAsync($"/api/v1/users/{bobName}/follow", content: null);
         var notification = Assert.Single((await GetNotifications(bob)).Notifications);
         Assert.Equal(caraName, notification.Actor.Username);
+    }
+
+    [Fact]
+    public async Task Snooze_StopsSuppressing_WhenItsWindowExpires()
+    {
+        var (bob, bobName) = await RegisterClient();
+        // Register the future actor BEFORE moving the clock: her bearer token must be issued at
+        // real time, or its `nbf` would sit in the future once the clock snaps back.
+        var (cara, caraName) = await RegisterClient();
+
+        var until = factory.Clock.UtcNow.AddHours(1);
+        var snooze = await bob.PostAsJsonAsync("/api/v1/users/me/snooze", new { until });
+        Assert.Equal(HttpStatusCode.OK, snooze.StatusCode);
+
+        try
+        {
+            // Past the snooze instant — no explicit lift, no second client action.
+            factory.Clock.Set(until.AddMinutes(1));
+            await cara.PostAsync($"/api/v1/users/{bobName}/follow", content: null);
+
+            var notification = Assert.Single((await GetNotifications(bob)).Notifications);
+            Assert.Equal(caraName, notification.Actor.Username);
+            Assert.Equal(1, await GetUnreadCount(bob));
+        }
+        finally
+        {
+            factory.Clock.Reset();
+        }
     }
 
     [Fact]
@@ -241,5 +356,47 @@ public class NotificationFlowTests(FriendCoreApiFactory factory) : IClassFixture
         var response = await factory.CreateClient().GetAsync("/api/v1/notifications");
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task ResolvedReport_NotifiesOnlyTheReporter_WithReportAsEntity()
+    {
+        var (author, _) = await RegisterClient();
+        var (reporter, _) = await RegisterClient();
+        var postId = await CreatePost(author, "reported post");
+
+        await reporter.PostAsJsonAsync($"/api/v1/posts/{postId}/report", new { category = "Spam" });
+
+        var moderator = await ModeratorClient();
+        var queue = await moderator.GetFromJsonAsync<ReportQueueResponse>("/api/v1/admin/reports");
+        var report = Assert.Single(queue!.Reports, r => r.TargetId == postId);
+
+        var resolved = await moderator.PostAsJsonAsync(
+            $"/api/v1/admin/reports/{report.Id}/resolve",
+            new { action = "Dismiss", reason = "no violation" });
+        Assert.Equal(HttpStatusCode.NoContent, resolved.StatusCode);
+
+        var notification = Assert.Single((await GetNotifications(reporter)).Notifications);
+        Assert.Equal("ReportResolved", notification.Type);
+        Assert.Equal(report.Id, notification.EntityId);
+
+        // The reported author is never told who reported them, nor that a report existed.
+        Assert.Empty((await GetNotifications(author)).Notifications);
+    }
+
+    [Fact]
+    public async Task DirectModerationAction_NotifiesTheAffectedUser()
+    {
+        var moderator = await ModeratorClient();
+        var (user, username) = await RegisterClient();
+
+        var warn = await moderator.PostAsJsonAsync(
+            $"/api/v1/admin/users/{username}/action",
+            new { action = "Warning", reason = "be kinder" });
+        Assert.Equal(HttpStatusCode.NoContent, warn.StatusCode);
+
+        var notification = Assert.Single((await GetNotifications(user)).Notifications);
+        Assert.Equal("ModerationAction", notification.Type);
+        Assert.NotEmpty(notification.EntityId);
     }
 }

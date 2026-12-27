@@ -26,6 +26,15 @@ public interface IPostRepository
 
     Task SoftDeleteAsync(Post post, CancellationToken cancellationToken = default);
 
+    // Stages soft-deletes of every live comment on the post WITHOUT saving, so the caller
+    // commits them in the same unit of work as the post's own soft-delete. Already-deleted
+    // comments are left untouched (their original DeletedAt stands).
+    Task StageSoftDeleteCommentsForPostAsync(Ulid postId, CancellationToken cancellationToken = default);
+
+    // Stages hard-removal of every like on the post WITHOUT saving (Like carries no
+    // DeletedAt, so there is nothing to soft-delete). Committed with the post's delete.
+    Task StageRemoveLikesForPostAsync(Ulid postId, CancellationToken cancellationToken = default);
+
     Task<IReadOnlyList<Post>> GetByAuthorAsync(
         Ulid authorId,
         (DateTimeOffset CreatedAt, Ulid Id)? cursor,
@@ -43,6 +52,13 @@ public interface IPostRepository
         CancellationToken cancellationToken = default);
 
     Task<bool> LikeExistsAsync(Ulid postId, Ulid userId, CancellationToken cancellationToken = default);
+
+    // Ids of users who liked the post, newest like first. Likes are not block-filtered, so the
+    // caller still resolves users through IUserRepository to apply block invisibility.
+    Task<IReadOnlyList<Ulid>> GetLikerIdsAsync(
+        Ulid postId,
+        int limit,
+        CancellationToken cancellationToken = default);
 
     // Adds the like and persists; any tracked post count change is saved in the same unit of work.
     Task AddLikeAsync(Like like, CancellationToken cancellationToken = default);
@@ -66,6 +82,8 @@ public interface IPostRepository
     Task<Comment?> GetCommentByIdAsync(Ulid id, CancellationToken cancellationToken = default);
 
     Task SoftDeleteCommentAsync(Comment comment, CancellationToken cancellationToken = default);
+
+    Task UpdateCommentAsync(Comment comment, CancellationToken cancellationToken = default);
 
     Task<IReadOnlyList<Comment>> GetCommentsByPostAsync(
         Ulid postId,
