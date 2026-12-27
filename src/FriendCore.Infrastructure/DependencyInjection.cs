@@ -40,7 +40,6 @@ public static class DependencyInjection
         services.Configure<EmailHashOptions>(configuration.GetSection(EmailHashOptions.SectionName));
         services.Configure<TagMaintenanceOptions>(configuration.GetSection(TagMaintenanceOptions.SectionName));
         services.Configure<MediaProcessingOptions>(configuration.GetSection(MediaProcessingOptions.SectionName));
-        services.Configure<SeedingOptions>(configuration.GetSection(SeedingOptions.SectionName));
 
         services.AddHttpContextAccessor();
         services.AddScoped<ICurrentUserService, HttpCurrentUserService>();

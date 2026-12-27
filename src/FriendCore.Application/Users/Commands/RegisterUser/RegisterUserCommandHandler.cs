@@ -14,7 +14,6 @@ internal sealed class RegisterUserCommandHandler(
     IEmailHashService emailHashService,
     IJwtTokenService jwtTokenService,
     IRefreshTokenService refreshTokenService,
-    IOptions<SeedingOptions> seedingOptions,
     IOptions<EmailOptions> emailOptions,
     IDateTimeProvider dateTimeProvider)
     : IRequestHandler<RegisterUserCommand, ErrorOr<AuthTokens>>
@@ -48,13 +47,6 @@ internal sealed class RegisterUserCommandHandler(
             return userResult.Errors;
 
         var user = userResult.Value;
-
-        // Bootstrap admin (§ deployment): a configured email is granted Admin on registration, so
-        // the first admin can be created on a fresh database without manual SQL. Seeds are hashed
-        // the same way before comparing — plaintext seeds never touch the database either.
-        if (seedingOptions.Value.AdminEmails.Any(seed =>
-                emailHashService.Hash(User.NormalizeEmail(seed)) == emailHash))
-            user.AssignRole(UserRole.Admin);
 
         // Preview/demo escape hatch: without a mail provider a new user can never complete
         // verification, so treat the account as verified from the start. Off by default.

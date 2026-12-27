@@ -159,11 +159,10 @@ try
     //
     // Development keeps the historical convenience of migrating on boot. Deployed environments
     // opt in explicitly (Database:MigrateOnStartup), so a production start never silently changes
-    // the schema. `--migrate` and `--seed-demo` are one-off commands for `heroku run` / CI: they
-    // do the work and exit without starting the web server.
+    // the schema. `--migrate` is a one-off command for `heroku run` / CI: it does the work and
+    // exits without starting the web server.
     var migrateCommand = args.Contains("--migrate");
-    var seedCommand = args.Contains("--seed-demo");
-    var runMigrations = migrateCommand || seedCommand
+    var runMigrations = migrateCommand
                         || app.Configuration.GetValue<bool>(
                             "Database:MigrateOnStartup", app.Environment.IsDevelopment());
 
@@ -174,17 +173,14 @@ try
             await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.MigrateAsync();
             Log.Information("Database migrations applied");
         }
-        catch (Exception ex) when (!migrateCommand && !seedCommand)
+        catch (Exception ex) when (!migrateCommand)
         {
             // Dev convenience only. An explicit one-off command must fail loudly instead.
             Log.Warning(ex,
                 "Database migration skipped — ensure PostgreSQL is running (docker-compose -f docker-compose.dev.yml up -d)");
         }
 
-    if (seedCommand || app.Configuration.GetValue<bool>("Seeding:DemoData"))
-        await DemoDataSeeder.SeedAsync(app.Services);
-
-    if (migrateCommand || seedCommand)
+    if (migrateCommand)
     {
         Log.Information("One-off database command finished; not starting the web server.");
         return;

@@ -127,12 +127,8 @@ dotnet run --project src/FriendCore.API --launch-profile http
 The API listens on `http://localhost:5024`; the Angular client expects that
 origin. Health is at `/health`; OpenAPI JSON is available in Development.
 
-Optional demo data (9 fictional users, posts, tags, follows, likes, comments,
-and conversations) can be loaded once with:
-
-```bash
-dotnet run --project src/FriendCore.API -- --seed-demo
-```
+The live demo's fictional accounts and content live in its database; the
+application does not seed sample data on startup.
 
 For a local demo without a configured mail provider, set
 `Email__AutoVerifyNewUsers=true` so new registrations are marked verified.
@@ -151,7 +147,6 @@ environment variables, never in the repository.
 | `Storage:*` | S3 endpoint, bucket, keys, region, public base URL |
 | `Email:*` | Resend API key, sender, verification base URL, auto-verify flag |
 | `Database:MigrateOnStartup` | Opt-in migrations outside Development |
-| `Seeding:DemoData` / `Seeding:AdminEmails` | Demo data and initial admin accounts |
 | `AdminAccess:AllowedIps` / `AllowedNetworks` | Admin surface allowlist |
 | `Cors:AllowedOrigins` | Explicit client origins |
 | `Sentry:Dsn` | Error tracking (optional) |
@@ -168,8 +163,8 @@ The public preview runs the API on Heroku with:
   IPv6-only and unreachable from Heroku);
 - **Media on Supabase Storage** through the S3-compatible endpoint;
 - **Redis disabled** on the single dyno (`/health` still returns 200);
-- migrations and demo seeding executed as one-off commands, not on every boot —
-  `Database__MigrateOnStartup=false`, `Seeding__DemoData=false`.
+- migrations executed as a one-off command, not on every boot —
+  `Database__MigrateOnStartup=false`.
 
 The repository also includes a `Caddyfile`, a systemd unit, and an environment
 template for a conventional Linux host; the API can serve the built SPA from
